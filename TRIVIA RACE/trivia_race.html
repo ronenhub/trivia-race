@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trivia Race</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: #0a0a18;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* ── Screens ── */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0a18;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  z-index: 1;
+}
+.screen.active { opacity: 1; pointer-events: all; }
+
+/* ── Screen 1 ── */
+#s1-title {
+  color: #EF9F27;
+  font-size: 40px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 2px;
+  text-shadow: 0 0 18px #EF9F27, 0 0 44px #EF9F27, 0 0 90px rgba(239,159,39,0.45);
+  margin-bottom: 18px;
+  line-height: 1.2;
+}
+#s1-sub {
+  color: #fff;
+  font-size: 17px;
+  text-align: center;
+  opacity: 0.82;
+  letter-spacing: 0.5px;
+}
+
+/* ── Screen 2 ── */
+#cd-num {
+  font-size: 180px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1;
+  text-shadow: 0 0 50px rgba(255,255,255,0.4);
+  animation: scaleIn 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
+}
+#cd-num.go {
+  font-size: 110px;
+  letter-spacing: 10px;
+  color: #69f0ae;
+  text-shadow: 0 0 50px rgba(105,240,174,0.7);
+}
+@keyframes scaleIn {
+  from { transform: scale(0.1); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+
+/* ── Screen 3: container ── */
+#game-wrap {
+  width: 100%;
+  max-width: 480px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  overflow: hidden;
+}
+
+/* ── Progress bar ── */
+#prog-bar {
+  height: 22px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 11px;
+  border: 1px solid rgba(255,255,255,0.1);
+  position: relative;
+  flex-shrink: 0;
+}
+.pdot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,0.4);
+  transition: left 0.5s ease, opacity 0.5s ease;
+}
+.pdot.is-player {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  opacity: 1 !important;
+  z-index: 2;
+}
+
+/* ── Track ── */
+#track {
+  flex: 1;
+  background: #0d0d22;
+  border-radius: 10px;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+.lane-line {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 1px;
+  background: rgba(255,255,255,0.07);
+}
+.t-line {
+  position: absolute;
+  left: 0; right: 0;
+}
+.finish-line {
+  bottom: 88%;
+  border-top: 2px dashed rgba(255,255,255,0.75);
+}
+.start-line {
+  bottom: 8%;
+  border-top: 2px solid rgba(255,255,255,0.85);
+}
+.t-label {
+  position: absolute;
+  left: 6px;
+  font-size: 9px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: rgba(255,255,255,0.45);
+  pointer-events: none;
+}
+.finish-label { bottom: calc(88% + 5px); }
+.start-label  { bottom: calc(8%  + 5px); }
+
+/* Runner circles */
+.runner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  transition: bottom 0.5s ease;
+  border: 2px solid rgba(255,255,255,0.25);
+}
+.runner.is-player {
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid #fff;
+  z-index: 3;
+}
+.runner-arrow {
+  position: absolute;
+  left: 50%;
+  top: -15px;
+  transform: translateX(-50%);
+  width: 0; height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 9px solid #fff;
+  pointer-events: none;
+}
+@keyframes gFlash {
+  0%   { box-shadow: 0 0 6px var(--rc); }
+  40%  { box-shadow: 0 0 22px 8px #4caf50; }
+  100% { box-shadow: 0 0 6px var(--rc); }
+}
+@keyframes rFlash {
+  0%   { box-shadow: 0 0 6px var(--rc); }
+  40%  { box-shadow: 0 0 22px 8px #f44336; }
+  100% { box-shadow: 0 0 6px var(--rc); }
+}
+.flash-g { animation: gFlash 0.65s ease; }
+.flash-r { animation: rFlash 0.65s ease; }
+
+/* End overlay */
+#end-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.83);
+  border-radius: 10px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  z-index: 10;
+}
+#end-overlay.show { display: flex; }
+#end-text {
+  font-size: 21px;
+  font-weight: bold;
+  color: #fff;
+  text-align: center;
+  padding: 0 20px;
+  line-height: 1.5;
+  direction: rtl;
+}
+#end-text.gold { color: #ffd740; font-size: 24px; }
+#replay-btn {
+  padding: 12px 34px;
+  background: #1a3060;
+  border: 2px solid #4477bb;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+  letter-spacing: 1px;
+  direction: rtl;
+}
+#replay-btn:hover { background: #224488; }
+
+/* ── Bottom UI ── */
+#bottom-ui {
+  background: #12122e;
+  border: 1px solid #3a3a6a;
+  border-radius: 10px;
+  padding: 10px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* Row 1 — difficulty */
+#diff-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.d-arrow {
+  width: 34px;
+  height: 34px;
+  background: #3a3a8a;
+  border: 2px solid #8888cc;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s;
+  user-select: none;
+}
+.d-arrow:disabled { opacity: 0.28; cursor: default; }
+#diff-disp {
+  flex: 1;
+  text-align: center;
+  padding: 6px 4px;
+  border-radius: 6px;
+  font-weight: bold;
+  font-size: 14px;
+  color: #fff;
+  letter-spacing: 3px;
+  border: 2px solid #4caf50;
+  background: rgba(76,175,80,0.1);
+  transition: border-color 0.2s, background 0.2s;
+}
+
+/* Row 2 — timer bar */
+#tbar-wrap {
+  height: 3px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+#tbar { height: 100%; border-radius: 2px; width: 100%; background: #4caf50; }
+
+/* Row 3 — question */
+#q-text {
+  background: #1e1e45;
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: #fff;
+  font-weight: bold;
+  font-size: 14px;
+  line-height: 1.4;
+  direction: rtl;
+  min-height: 36px;
+}
+
+/* Row 4 — answers */
+#ans-grid { display: grid; gap: 6px; }
+.abtn {
+  background: #252560;
+  border: 2px solid #5555aa;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: bold;
+  font-size: 13px;
+  padding: 8px 6px;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+  direction: rtl;
+  text-align: center;
+}
+.abtn:hover:not(:disabled) { background: #333388; border-color: #7777cc; }
+.abtn:disabled { cursor: default; }
+.abtn.correct { background: #1a4a1a !important; border-color: #4caf50 !important; color: #a5d6a7 !important; }
+.abtn.wrong   { background: #4a1a1a !important; border-color: #f44336 !important; color: #ef9a9a !important; }
+
+/* Row 5 — status */
+#status {
+  color: #fff;
+  font-weight: bold;
+  font-size: 13px;
+  text-align: center;
+  min-height: 17px;
+  direction: rtl;
+}
+/* ── Coin / upload row ── */
+#top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#coin-display {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffd740;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+#upload-q-btn {
+  padding: 5px 9px;
+  background: transparent;
+  border: 1px dashed rgba(255,255,255,0.28);
+  border-radius: 6px;
+  color: rgba(255,255,255,0.55);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+#upload-q-btn:hover { border-color: rgba(255,255,255,0.55); color: rgba(255,255,255,0.85); }
+#upload-q-btn.loaded { border-color: #4caf50; color: #a5d6a7; border-style: solid; }
+</style>
+</head>
+<body>
+
+<!-- Screen 1 -->
+<div id="screen1" class="screen active">
+  <div style="padding:20px;max-width:500px">
+    <div id="s1-title">MINI GAME<br>TRIGGERED</div>
+    <div id="s1-sub">Three First Players Advance to Bonus Round</div>
+  </div>
+</div>
+
+<!-- Screen 2 -->
+<div id="screen2" class="screen">
+  <div id="cd-num"></div>
+</div>
+
+<!-- Screen 3 -->
+<div id="screen3" class="screen" style="align-items:flex-start;justify-content:center;">
+  <div id="game-wrap">
+    <div id="prog-bar"></div>
+    <div id="track">
+      <div id="end-overlay">
+        <div id="end-text"></div>
+        <button id="replay-btn">שחק שוב</button>
+      </div>
+    </div>
+    <div id="bottom-ui">
+      <div id="top-row">
+        <div id="coin-display">🪙 1,000,000</div>
+        <button id="upload-q-btn">📂 Load Questions</button>
+        <input type="file" id="q-file-input" accept=".xlsx,.xls" style="display:none">
+      </div>
+      <div id="diff-row">
+        <button class="d-arrow" id="d-left"  onclick="changeDiff(-1)">◀</button>
+        <div id="diff-disp">EASY</div>
+        <button class="d-arrow" id="d-right" onclick="changeDiff(1)">▶</button>
+      </div>
+      <div id="tbar-wrap"><div id="tbar"></div></div>
+      <div id="q-text" dir="rtl">מתחיל...</div>
+      <div id="ans-grid"></div>
+      <div id="status"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────────
+const COLORS = ['#E24B4A','#378ADD','#1D9E75','#EF9F27','#D4537E','#7F77DD','#D85A30','#63C5DA'];
+const PLAYER = 3;
+const N      = 8;
+
+const DIFFS = ['EASY','MED','HARD'];
+const DCFG  = {
+  EASY: { n:2, boost:3.3,  pen:0,   col:'#4caf50', bg:'rgba(76,175,80,0.1)'   },
+  MED:  { n:3, boost:6.6,  pen:3.3, col:'#ff9800', bg:'rgba(255,152,0,0.1)'   },
+  HARD: { n:4, boost:10,   pen:5,   col:'#f44336', bg:'rgba(244,67,54,0.1)'   },
+};
+
+const QUESTIONS=[
+  {q:'מה בירת צרפת?',a:['פריז','לונדון','ברלין','מדריד'],c:0},
+  {q:'כמה ירחים לכדור הארץ?',a:['אחד','שניים','שלושה','אפס'],c:0},
+  {q:'מי צייר את המונה ליזה?',a:['מיכלאנג\'לו','רפאל','דה וינצ\'י','בוטיצ\'לי'],c:2},
+  {q:'כמה צלעות למשושה?',a:['חמש','שש','שבע','שמונה'],c:1},
+  {q:'האוקיינוס הגדול ביותר?',a:['האטלנטי','ההודי','הקרחי','השקט'],c:3},
+  {q:'באיזה שנה נחת האדם על הירח?',a:['1965','1967','1969','1971'],c:2},
+  {q:'כמה רגליים לעכביש?',a:['שש','שמונה','עשר','שתיים עשרה'],c:1},
+  {q:'הפלנטה הגדולה ביותר?',a:['שבתאי','צדק','אורנוס','נפטון'],c:1},
+  {q:'הנהר הארוך בעולם?',a:['האמזונס','המיסיסיפי','הנילוס','היאנגצה'],c:2},
+  {q:'כמה שחקנים בקבוצת כדורגל?',a:['9','10','11','12'],c:2},
+  {q:'מי כתב את רומיאו ויוליה?',a:['דיקנס','שייקספיר','האמינגוויי','טולסטוי'],c:1},
+  {q:'הנוסחה הכימית של מים?',a:['CO2','H2O','O2','NaCl'],c:1},
+  {q:'כמה שניות בדקה?',a:['30','45','60','90'],c:2},
+  {q:'מה הצבע של זהב?',a:['כסף','אדום','צהוב','כחול'],c:2},
+  {q:'כמה חודשים בשנה?',a:['10','11','12','13'],c:2},
+  {q:'מי כתב את האודיסיאה?',a:['סוקרטס','אריסטו','הומרוס','פלטון'],c:2},
+  {q:'כמה עיניים לעכביש?',a:['שתיים','ארבע','שש','שמונה'],c:3},
+  {q:'מהי בירת ישראל?',a:['תל אביב','חיפה','ירושלים','באר שבע'],c:2},
+  {q:'כמה צבעים בקשת בענן?',a:['חמישה','שישה','שבעה','שמונה'],c:2},
+  {q:'מי המציא את הטלפון?',a:['אדיסון','גראהם בל','מרקוני','טסלה'],c:1},
+];
+
+// ── State ──────────────────────────────────────────────────────────────────────
+let runners    = [];   // { progress, el }
+let pdots      = [];
+let diffIdx    = 0;
+let raceEnded  = false;
+let answered   = false;
+let qInterval  = null;
+let qLeft      = 6;
+let correctDI  = -1;   // correct display index for current question
+let aiTimers   = [];
+let rafId      = null;
+let usedQs     = new Set();
+
+// ── Coins ─────────────────────────────────────────────────────────────────────
+let coins = 1200000;
+const COIN_COST = { EASY: 10000, MED: 50000, HARD: 100000 };
+
+function updateCoinDisplay() {
+  document.getElementById('coin-display').textContent = '🪙 ' + coins.toLocaleString();
+}
+
+// ── Custom question banks ─────────────────────────────────────────────────────
+let customBanks  = null;  // null = use flat QUESTIONS
+let usedByDiff   = { EASY: new Set(), MED: new Set(), HARD: new Set() };
+
+// ── Screen helpers ─────────────────────────────────────────────────────────────
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ── Screen 1 ──────────────────────────────────────────────────────────────────
+function s1() {
+  show('screen1');
+  setTimeout(s2, 2500);
+}
+
+// ── Screen 2 ──────────────────────────────────────────────────────────────────
+function s2() {
+  show('screen2');
+  const el  = document.getElementById('cd-num');
+  const seq = ['3','2','1','GO!'];
+  let i = 0;
+  const tick = () => {
+    el.className   = seq[i] === 'GO!' ? 'go' : '';
+    el.textContent = seq[i];
+    el.style.animation = 'none';
+    void el.offsetHeight;
+    el.style.animation = '';
+    i++;
+    if (i < seq.length) setTimeout(tick, 1000);
+    else setTimeout(s3, 600);
+  };
+  tick();
+}
+
+// ── Screen 3 ──────────────────────────────────────────────────────────────────
+function s3() {
+  show('screen3');
+  initGame();
+}
+
+function initGame() {
+  // Clean up previous round
+  aiTimers.forEach(clearTimeout);
+  aiTimers = [];
+  clearInterval(qInterval);
+  if (rafId) cancelAnimationFrame(rafId);
+
+  raceEnded = false;
+  diffIdx   = 0;
+  usedQs.clear();
+  usedByDiff = { EASY: new Set(), MED: new Set(), HARD: new Set() };
+  coins = 1200000;
+  updateCoinDisplay();
+
+  document.getElementById('end-overlay').classList.remove('show');
+  document.getElementById('status').textContent = '';
+
+  buildTrack();
+  buildProgBar();
+  updateDiffUI();
+
+  // Stagger AI start slightly
+  for (let i = 0; i < N; i++) {
+    if (i !== PLAYER) aiJump(i);
+  }
+
+  nextQ();
+  rafId = requestAnimationFrame(renderLoop);
+}
+
+// ── Track setup ───────────────────────────────────────────────────────────────
+function buildTrack() {
+  const t = document.getElementById('track');
+  // Remove old dynamic elements (leave #end-overlay)
+  t.querySelectorAll('.runner,.lane-line,.t-line,.t-label').forEach(e => e.remove());
+  runners = [];
+
+  // Lane dividers
+  for (let i = 1; i < N; i++) {
+    const d = document.createElement('div');
+    d.className = 'lane-line';
+    d.style.left = (i / N * 100) + '%';
+    t.appendChild(d);
+  }
+
+  // Finish line + label
+  const fl = document.createElement('div');
+  fl.className = 't-line finish-line';
+  t.appendChild(fl);
+  const flab = document.createElement('div');
+  flab.className = 't-label finish-label';
+  flab.textContent = 'FINISH';
+  t.appendChild(flab);
+
+  // Start line + label
+  const sl = document.createElement('div');
+  sl.className = 't-line start-line';
+  t.appendChild(sl);
+  const slab = document.createElement('div');
+  slab.className = 't-label start-label';
+  slab.textContent = 'START';
+  t.appendChild(slab);
+
+  // Runner circles
+  for (let i = 0; i < N; i++) {
+    const el = document.createElement('div');
+    el.className = 'runner' + (i === PLAYER ? ' is-player' : '');
+    el.style.setProperty('--rc', COLORS[i]);
+    el.style.background  = COLORS[i];
+    el.style.boxShadow   = `0 0 7px ${COLORS[i]}`;
+    el.style.left        = ((i + 0.5) / N * 100) + '%';
+    el.style.bottom      = '8%';
+
+    if (i === PLAYER) {
+      const arrow = document.createElement('div');
+      arrow.className = 'runner-arrow';
+      el.appendChild(arrow);
+    }
+
+    t.appendChild(el);
+    runners.push({ progress: 0, el });
+  }
+}
+
+// ── Progress bar ──────────────────────────────────────────────────────────────
+function buildProgBar() {
+  const bar = document.getElementById('prog-bar');
+  bar.innerHTML = '';
+  pdots = [];
+  for (let i = 0; i < N; i++) {
+    const d = document.createElement('div');
+    d.className = 'pdot' + (i === PLAYER ? ' is-player' : '');
+    d.style.background = COLORS[i];
+    d.style.left       = '1%';
+    bar.appendChild(d);
+    pdots.push(d);
+  }
+}
+
+// ── Render loop ───────────────────────────────────────────────────────────────
+function renderLoop() {
+  if (raceEnded) return;
+
+  for (let i = 0; i < N; i++) {
+    const p = Math.min(runners[i].progress, 100);
+    runners[i].el.style.bottom = (8 + p * 0.8) + '%';
+
+    pdots[i].style.left    = (1 + p * 0.965) + '%';
+    if (i !== PLAYER) pdots[i].style.opacity = 0.38 + p * 0.005;
+  }
+
+  checkEnd();
+  rafId = requestAnimationFrame(renderLoop);
+}
+
+// ── AI movement ───────────────────────────────────────────────────────────────
+function aiJump(idx) {
+  if (raceEnded) return;
+  const delay = 1800 + Math.random() * 1000;
+  const id = setTimeout(() => {
+    if (raceEnded) return;
+    runners[idx].progress = Math.min(100, runners[idx].progress + 2.5 + Math.random() * 3);
+    aiJump(idx);
+  }, delay);
+  aiTimers.push(id);
+}
+
+// ── Coins empty → game over ───────────────────────────────────────────────────
+function endCoinsEmpty() {
+  raceEnded = true;
+  aiTimers.forEach(clearTimeout);
+  aiTimers = [];
+  clearInterval(qInterval);
+
+  const sorted = runners.map((r, i) => ({ p: r.progress, i })).sort((a, b) => b.p - a.p);
+  const rank   = sorted.findIndex(x => x.i === PLAYER) + 1;
+
+  const et = document.getElementById('end-text');
+  et.textContent = `נגמרו המטבעות! סיימת במקום ${rank}`;
+  et.className   = '';
+
+  setTimeout(() => document.getElementById('end-overlay').classList.add('show'), 400);
+}
+
+// ── Race end ──────────────────────────────────────────────────────────────────
+function checkEnd() {
+  if (!runners.some(r => r.progress >= 100)) return;
+  raceEnded = true;
+
+  aiTimers.forEach(clearTimeout);
+  aiTimers = [];
+  clearInterval(qInterval);
+
+  const sorted = runners.map((r, i) => ({ p: r.progress, i })).sort((a, b) => b.p - a.p);
+  const rank = sorted.findIndex(x => x.i === PLAYER) + 1;
+
+  const et = document.getElementById('end-text');
+  if (rank <= 3) {
+    et.textContent = `עלית לבונוס! מקום ${rank} 🎉`;
+    et.className   = 'gold';
+  } else {
+    et.textContent = `סיימת במקום ${rank} — לא עפלת`;
+    et.className   = '';
+  }
+
+  setTimeout(() => document.getElementById('end-overlay').classList.add('show'), 400);
+}
+
+// ── Questions ─────────────────────────────────────────────────────────────────
+function pickQ() {
+  const diff = DIFFS[diffIdx];
+  const pool = customBanks && customBanks[diff] && customBanks[diff].length
+    ? customBanks[diff] : QUESTIONS;
+
+  const used = pool === QUESTIONS ? usedQs : usedByDiff[diff];
+  if (used.size >= pool.length) used.clear();
+  let i;
+  do { i = Math.floor(Math.random() * pool.length); } while (used.has(i));
+  used.add(i);
+  return pool[i];
+}
+
+function buildAnswers(q, n) {
+  const correct  = q.a[q.c];
+  const wrongs   = q.a.filter((_, i) => i !== q.c).sort(() => Math.random() - 0.5);
+  const pool     = [correct, ...wrongs.slice(0, n - 1)].sort(() => Math.random() - 0.5);
+  return { answers: pool, ci: pool.indexOf(correct) };
+}
+
+function nextQ() {
+  if (raceEnded) return;
+
+  clearInterval(qInterval);
+  answered = false;
+  qLeft    = 6;
+
+  const diff = DIFFS[diffIdx];
+  const cfg  = DCFG[diff];
+  const q    = pickQ();
+  const built = buildAnswers(q, cfg.n);
+  correctDI = built.ci;
+
+  // Deduct coins on question load
+  if (coins > 0) {
+    coins = Math.max(0, coins - COIN_COST[diff]);
+    updateCoinDisplay();
+    if (coins === 0) { endCoinsEmpty(); return; }
+  }
+
+  document.getElementById('q-text').textContent = q.q;
+
+  // Answer buttons
+  const grid = document.getElementById('ans-grid');
+  grid.innerHTML = '';
+  const cols = cfg.n === 3 ? 3 : 2;
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  built.answers.forEach((txt, i) => {
+    const b = document.createElement('button');
+    b.className   = 'abtn';
+    b.textContent = txt;
+    b.onclick     = () => onAns(i);
+    grid.appendChild(b);
+  });
+
+  // Timer bar reset
+  const tb = document.getElementById('tbar');
+  tb.style.transition = 'none';
+  tb.style.width      = '100%';
+  tb.style.background = cfg.col;
+  void tb.offsetHeight;
+  tb.style.transition = 'width 0.1s linear';
+
+  // Clear status on new question
+  document.getElementById('status').textContent = '';
+  document.getElementById('status').style.color = '#fff';
+
+  qInterval = setInterval(() => {
+    qLeft -= 0.1;
+    document.getElementById('tbar').style.width = Math.max(0, qLeft / 6 * 100) + '%';
+    if (qLeft <= 0) {
+      clearInterval(qInterval);
+      if (!answered) timeout();
+    }
+  }, 100);
+}
+
+function timeout() {
+  if (answered || raceEnded) return;
+  answered = true;
+  lockBtns();
+  setTimeout(() => { if (!raceEnded) nextQ(); }, 400);
+}
+
+function onAns(idx) {
+  if (answered || raceEnded) return;
+  answered = true;
+  clearInterval(qInterval);
+
+  const diff  = DIFFS[diffIdx];
+  const cfg   = DCFG[diff];
+  const btns  = document.querySelectorAll('.abtn');
+  const ok    = idx === correctDI;
+
+  btns[correctDI].classList.add('correct');
+  if (!ok) btns[idx].classList.add('wrong');
+  lockBtns();
+
+  const st = document.getElementById('status');
+  if (ok) {
+    runners[PLAYER].progress = Math.min(100, runners[PLAYER].progress + cfg.boost);
+    st.textContent   = `✓ נכון! +${cfg.boost}%`;
+    st.style.color   = '#69f0ae';
+    flash(PLAYER, true);
+  } else {
+    if (cfg.pen > 0) {
+      runners[PLAYER].progress = Math.max(0, runners[PLAYER].progress - cfg.pen);
+      st.textContent = `✗ שגוי! -${cfg.pen}%`;
+    } else {
+      st.textContent = '✗ שגוי';
+    }
+    st.style.color = '#ef9a9a';
+    flash(PLAYER, false);
+  }
+
+  setTimeout(() => { if (!raceEnded) nextQ(); }, 900);
+}
+
+function lockBtns() {
+  document.querySelectorAll('.abtn').forEach(b => b.disabled = true);
+}
+
+function flash(idx, ok) {
+  const el = runners[idx].el;
+  el.classList.remove('flash-g', 'flash-r');
+  void el.offsetHeight;
+  el.classList.add(ok ? 'flash-g' : 'flash-r');
+}
+
+// ── Difficulty ─────────────────────────────────────────────────────────────────
+function changeDiff(dir) {
+  if (raceEnded) return;
+  const n = diffIdx + dir;
+  if (n < 0 || n >= DIFFS.length) return;
+  diffIdx = n;
+  updateDiffUI();
+  clearInterval(qInterval);
+  nextQ();
+}
+
+function updateDiffUI() {
+  const diff = DIFFS[diffIdx];
+  const cfg  = DCFG[diff];
+  const disp = document.getElementById('diff-disp');
+  disp.textContent       = diff;
+  disp.style.borderColor = cfg.col;
+  disp.style.background  = cfg.bg;
+
+  document.getElementById('d-left').disabled  = (diffIdx === 0);
+  document.getElementById('d-right').disabled = (diffIdx === DIFFS.length - 1);
+}
+
+// ── Excel upload ──────────────────────────────────────────────────────────────
+document.getElementById('upload-q-btn').addEventListener('click', () => {
+  document.getElementById('q-file-input').click();
+});
+
+document.getElementById('q-file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb   = XLSX.read(ev.target.result, { type: 'binary' });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const banks = { EASY: [], MED: [], HARD: [] };
+      let count = 0;
+      for (const row of rows) {
+        const qText = String(row[0] || '').trim();
+        if (!qText) continue;
+        const a = [String(row[1]||''), String(row[2]||''), String(row[3]||''), String(row[4]||'')];
+        if (a.some(x => !x.trim())) continue;
+        const c      = Math.max(0, Math.min(3, (parseInt(row[5]) || 1) - 1));
+        const diffG  = parseInt(row[6]) || 1;
+        const key    = diffG === 3 ? 'HARD' : diffG === 2 ? 'MED' : 'EASY';
+        banks[key].push({ q: qText, a, c });
+        count++;
+      }
+      if (count === 0) { alert('No valid questions found in file.'); return; }
+      customBanks = banks;
+      usedByDiff  = { EASY: new Set(), MED: new Set(), HARD: new Set() };
+      const btn = document.getElementById('upload-q-btn');
+      btn.textContent = `✓ ${count} questions loaded`;
+      btn.classList.add('loaded');
+      setTimeout(() => {
+        btn.textContent = '📂 Load Questions';
+        btn.classList.remove('loaded');
+      }, 3000);
+      if (!raceEnded) nextQ();
+    } catch (err) { alert('Error reading file: ' + err.message); }
+  };
+  reader.readAsBinaryString(file);
+  e.target.value = '';
+});
+
+// ── Replay ─────────────────────────────────────────────────────────────────────
+document.getElementById('replay-btn').addEventListener('click', () => {
+  aiTimers.forEach(clearTimeout);
+  aiTimers = [];
+  clearInterval(qInterval);
+  if (rafId) cancelAnimationFrame(rafId);
+  s1();
+});
+
+// ── Boot ───────────────────────────────────────────────────────────────────────
+s1();
+</script>
+</body>
+</html>
